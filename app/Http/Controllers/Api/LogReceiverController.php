@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\ZeekLog;
+use App\Models\ThreatScore;
 use App\Services\ThreatAnalysisService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -26,7 +27,7 @@ class LogReceiverController extends Controller
             }
         }
 
-        // Validation rules (adjust if your DB column names differ)
+        // Validation rules
         $validator = Validator::make($normalized, [
             'uid'         => 'required|unique:zeek_logs,uid',
             'ts'          => 'required',
@@ -41,6 +42,16 @@ class LogReceiverController extends Controller
         if ($validator->fails()) {
             Log::warning('LogReceiver validation failed', ['errors' => $validator->errors()->all(), 'payload' => $normalized]);
             return response()->json(['errors' => $validator->errors()], 422);
+        }
+
+        // Quick-block check: jika IP sudah 'blocked', tolak dan jangan simpan
+        $sourceIp = Arr::get($normalized, 'id.orig_h');
+        if ($sourceIp) {
+            $tsModel = ThreatScore::where('ip_address', $sourceIp)->first();
+            if ($tsModel && $tsModel->status === 'blocked') {
+                Log::info('Rejected incoming log from blocked IP', ['ip' => $sourceIp, 'uid' => Arr::get($normalized, 'uid')]);
+                return response()->json(['error' => 'ip_blocked'], 403);
+            }
         }
 
         // Map into model and save

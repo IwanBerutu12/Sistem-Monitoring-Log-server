@@ -7,7 +7,7 @@ use App\Models\ThreatScore;
 use App\Notifications\ThreatDetectedNotification;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Log;
-use App\Services\BlockerService; // added
+use App\Services\BlockerService;
 
 class ThreatAnalysisService
 {
@@ -157,10 +157,20 @@ class ThreatAnalysisService
         }
 
         try {
-            // request agent block + send Telegram (best-effort)
-            BlockerService::requestBlock($threatScore->ip_address, 'threshold', $threatScore->score);
+            $res = BlockerService::requestBlock($threatScore->ip_address, 'threshold', $threatScore->score);
+            // set model status to blocked so future logs are rejected immediately
+            $threatScore->status = 'blocked';
+            $threatScore->save();
+            Log::info('ThreatScore marked blocked after blocker request', ['ip' => $threatScore->ip_address, 'file' => $res['file'] ?? null]);
         } catch (\Throwable $e) {
             Log::error('BlockerService failed in triggerAlert', ['ip' => $threatScore->ip_address, 'err' => $e->getMessage()]);
         }
     }
 }
+
+// in DashboardController@index (example)
+$logs = ZeekLog::query()
+    ->whereNotIn('source_ip', function($q){
+        $q->select('ip_address')->from('threat_scores')->where('status','blocked');
+    })
+    ->orderBy('ts','desc')->limit(100)->get();

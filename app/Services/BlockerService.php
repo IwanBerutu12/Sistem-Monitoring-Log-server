@@ -23,13 +23,13 @@ class BlockerService
 
         $ts = time();
         $payload = [
-            'ip'     => $ip,
-            'reason' => $reason,
-            'score'  => $score,
-            'ts'     => date(DATE_ISO8601),
+            'ip'        => $ip,
+            'reason'    => $reason,
+            'score'     => $score,
+            'timestamp' => date(DATE_ISO8601),
         ];
 
-        $file = $dir . DIRECTORY_SEPARATOR . "{$ip}_{$ts}.json";
+        $file = $dir . DIRECTORY_SEPARATOR . preg_replace('/[^A-Za-z0-9\._-]/', '_', $ip) . "_{$ts}.json";
         $written = @file_put_contents($file, json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
 
         if ($written === false) {
@@ -43,8 +43,8 @@ class BlockerService
         try {
             $token = env('TELEGRAM_BOT_TOKEN');
             $chat  = env('TELEGRAM_CHAT_ID');
-            if ($token && $chat) {
-                $text = "NIDS ALERT: {$ip}\nReason: {$reason}\nScore: {$score}";
+            if (!empty($token) && !empty($chat)) {
+                $text = "NIDS ALERT: {$ip}\nReason: {$reason}\nScore: {$score}\nTime: " . date('c');
                 $res = Http::post("https://api.telegram.org/bot{$token}/sendMessage", [
                     'chat_id' => $chat,
                     'text'    => $text,
